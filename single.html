@@ -58,6 +58,22 @@
         win.document.close();
       }
 
+      // Clean no-op Cache API on file:// so rt.js skips Cache Storage without console errors
+      if (location.protocol === "file:") {
+        try {
+          var noopBox = {
+            match: function () { return Promise.resolve(undefined); },
+            keys: function () { return Promise.resolve([]); },
+            put: function () { return Promise.resolve(); },
+            delete: function () { return Promise.resolve(true); }
+          };
+          Object.defineProperty(window, "caches", {
+            value: { open: function () { return Promise.resolve(noopBox); } },
+            configurable: true
+          });
+        } catch (e) {}
+      }
+
       window.AOD_ST = {
         "assets.pack": [3, 39678348, "1214b4a07b11"],
         "image.bin": [1, 9330688, "533ccc10bcd6"],
@@ -104,8 +120,17 @@
               return url.slice(MIRRORS[i].base.length);
             }
           }
+          if (/^file:\/\//i.test(url)) {
+            return url.replace(/^.*\//, "");
+          }
           if (/^https?:\/\//i.test(url)) return null;
           return url.replace(/^\.\//, "").replace(/^\/+/, "");
+        }
+
+        function isLfsPointer(bytes) {
+          if (bytes.length > 200) return false;
+          var head = new TextDecoder().decode(bytes.subarray(0, 40));
+          return head.indexOf("version https://git-lfs.github.com/") === 0;
         }
 
         var nativeFetch = window.fetch.bind(window);
@@ -129,21 +154,74 @@
             var idx = order[k];
             var mirror = MIRRORS[idx];
             try {
-              var res = await fetchWithTimeout(mirror.base + rel, init, 20000);
+              var res = await fetchWithTimeout(mirror.base + rel, init, 25000);
               if (!res || !res.ok) {
                 var code = res ? res.status : 0;
                 if (code === 403 || code === 429 || code >= 500 || code === 0) markBad(idx, code);
                 lastErr = new Error("HTTP " + code + " for " + rel + " (" + mirror.name + ")");
                 continue;
               }
+
+              var buf = await res.arrayBuffer();
+              if (/\.part\d+/i.test(rel)) {
+                var u8 = new Uint8Array(buf);
+                if (isLfsPointer(u8)) {
+                  console.warn("[AOD] LFS pointer detected on " + mirror.name + " for " + rel);
+                  markBad(idx, 500);
+                  lastErr = new Error("LFS pointer for " + rel);
+                  continue;
+                }
+              }
+
               markGood(idx);
-              return res;
+              return new Response(buf, {
+                status: 200,
+                headers: {
+                  "Content-Type": res.headers.get("content-type") || "application/octet-stream"
+                }
+              });
             } catch (err) {
               markBad(idx, 0);
               lastErr = err;
             }
           }
           throw lastErr || new Error("Failed to fetch " + rel);
+        };
+
+        // Intercept rt.js's <script src="game.js?..."> and <video src="raw/...">
+        var origAppend = Element.prototype.append;
+        Element.prototype.append = function () {
+          var parent = this;
+          var passThrough = [];
+          for (var i = 0; i < arguments.length; i++) {
+            var el = arguments[i];
+            if (el && el.tagName === "SCRIPT" && !el.__aodHandled) {
+              var attrSrc = el.getAttribute("src") || el.src;
+              var rel = toRelPath(attrSrc);
+              if (rel) {
+                el.__aodHandled = true;
+                (function (scriptEl, relPath) {
+                  window.fetch(relPath).then(function (r) {
+                    return r.text();
+                  }).then(function (code) {
+                    var blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+                    scriptEl.src = blobUrl;
+                    origAppend.call(parent, scriptEl);
+                  }).catch(function (err) {
+                    console.error("[AOD] Failed to load script " + relPath + ":", err);
+                    if (typeof scriptEl.onerror === "function") scriptEl.onerror(err);
+                  });
+                })(el, rel);
+                continue;
+              }
+            } else if (el && el.tagName === "VIDEO") {
+              var vSrc = el.getAttribute("src") || el.src;
+              var vRel = toRelPath(vSrc);
+              if (vRel) el.src = MIRRORS[orderedMirrors()[0]].base + vRel;
+            }
+            passThrough.push(el);
+          }
+          if (passThrough.length) return origAppend.apply(parent, passThrough);
         };
 
         var OrigXHR = window.XMLHttpRequest;
@@ -196,23 +274,21 @@
           };
         }
 
-        // Load rt.js from mirrors in order: jsDelivr -> rawcdn.githack.com -> raw.githubusercontent.com
-        function loadRuntime(pos) {
-          var order = orderedMirrors();
-          if (pos >= order.length) {
+        function loadRuntime() {
+          window.fetch("rt.js?7bce8a11eda7").then(function (r) {
+            return r.text();
+          }).then(function (code) {
+            var s = document.createElement("script");
+            s.__aodHandled = true;
+            s.src = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+            document.body.appendChild(s);
+          }).catch(function (err) {
             var msg = document.getElementById("msg");
-            if (msg) msg.textContent = "Failed to load rt.js across all mirrors.";
-            return;
-          }
-          var idx = order[pos];
-          var s = document.createElement("script");
-          s.src = MIRRORS[idx].base + "rt.js?7bce8a11eda7";
-          s.onload = function () { markGood(idx); };
-          s.onerror = function () { markBad(idx, 0); loadRuntime(pos + 1); };
-          document.body.appendChild(s);
+            if (msg) msg.textContent = "Failed to load rt.js: " + err;
+          });
         }
 
-        loadRuntime(0);
+        loadRuntime();
       })();
     </script>
   </body>
