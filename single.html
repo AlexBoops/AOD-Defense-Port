@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Google Docs</title>
+    <link rel="icon" type="image/x-icon" href="https://ssl.gstatic.com/docs/documents/images/kix-favicon7.ico">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://rawcdn.githack.com" crossorigin>
+    <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+    <style>
+      html,body{margin:0;height:100%;background:#000;color:#ddd;font:15px system-ui,sans-serif;overflow:hidden;touch-action:none}
+      #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+      canvas{display:block;outline:none;touch-action:none}
+      #load{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:#000;text-align:center;padding:20px;z-index:50}
+      #bar{width:min(320px,70vw);height:6px;background:#333;border-radius:3px;overflow:hidden}
+      #bar i{display:block;height:100%;width:0;background:#c22}
+      #load-credit{font-size:13px;color:#aaa;margin-top:4px}
+      #load-credit a{color:#f03020;text-decoration:underline}
+      #dlg{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:100}
+      #dlg>div{background:#222;border-radius:10px;padding:20px;max-width:min(420px,86vw)}
+      #dlg h3{margin:0 0 8px}
+      #dlg button{margin:12px 8px 0 0;padding:9px 16px;font:inherit}
+      #dlg input{width:100%;box-sizing:border-box;padding:8px;font:inherit}
+      @font-face{font-family:AodSerif;src:url(https://cdn.jsdelivr.net/gh/AlexBoops/AOD-Defense-Port@main/font.ttf);font-weight:700;font-display:block}
+      #credit{position:absolute;display:none;text-align:left;white-space:nowrap;line-height:1.2;font-family:AodSerif,serif;font-weight:700;color:#fff;text-shadow:0 0 .12em #000,0 0 .12em #000,.06em .08em .1em #000;pointer-events:none;user-select:none;z-index:40}
+      #credit a{color:inherit;pointer-events:auto;text-decoration:underline;text-decoration-thickness:.07em;text-underline-offset:.14em}
+      #credit a:hover,#credit a:focus-visible{color:#f03020;outline:none}
+      #ab-cloak-btn{position:fixed;top:12px;right:12px;z-index:200;background:rgba(18,18,22,.9);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:6px 12px;font-size:11px;font-weight:700;letter-spacing:.4px;cursor:pointer;opacity:.72}
+      #ab-cloak-btn:hover{opacity:1;background:#fff;color:#111}
+    </style>
+  </head>
+  <body>
+    <button id="ab-cloak-btn" type="button" onclick="openInAboutBlank()">about:blank</button>
+
+    <div id="wrap">
+      <canvas id="canvas" width="1280" height="720" tabindex="0"></canvas>
+      <div id="credit">Port by Larpman<br><a href="https://wasm.rip/" target="_blank" rel="noopener">wasm.rip</a></div>
+    </div>
+
+    <div id="load">
+      <div id="msg">Loading…</div>
+      <div id="bar"><i></i></div>
+      <div id="load-credit">Singlefile by Larpman · <a href="https://wasm.rip/" target="_blank" rel="noopener">wasm.rip</a></div>
+    </div>
+
+    <div id="dlg"><div></div></div>
+
+    <script>
+      function openInAboutBlank() {
+        var win = window.open("about:blank", "_blank");
+        if (!win || win.closed) return;
+        var clone = document.documentElement.cloneNode(true);
+        var btn = clone.querySelector("#ab-cloak-btn");
+        if (btn) btn.remove();
+        win.document.open();
+        win.document.write("<!doctype html>\n" + clone.outerHTML);
+        win.document.close();
+      }
+
+      window.AOD_ST = {
+        "assets.pack": [3, 39678348, "1214b4a07b11"],
+        "image.bin": [1, 9330688, "533ccc10bcd6"],
+        "game.wasm": [2, 33626668, "6b70eb16f1c3"]
+      };
+
+      (function () {
+        var MIRRORS = [
+          { name: "jsDelivr", base: "https://cdn.jsdelivr.net/gh/AlexBoops/AOD-Defense-Port@main/" },
+          { name: "GitHack", base: "https://rawcdn.githack.com/AlexBoops/AOD-Defense-Port/main/" },
+          { name: "GitHubRaw", base: "https://raw.githubusercontent.com/AlexBoops/AOD-Defense-Port/main/" }
+        ];
+        window.__AOD_MIRRORS = MIRRORS.map(function (m) { return m.base; });
+
+        var cooldown = MIRRORS.map(function () { return 0; });
+        var failures = MIRRORS.map(function () { return 0; });
+
+        function orderedMirrors() {
+          var now = Date.now();
+          return MIRRORS.map(function (_, i) { return i; }).sort(function (a, b) {
+            var ad = cooldown[a] > now ? 1 : 0;
+            var bd = cooldown[b] > now ? 1 : 0;
+            if (ad !== bd) return ad - bd;
+            if (failures[a] !== failures[b]) return failures[a] - failures[b];
+            return a - b;
+          });
+        }
+
+        function markBad(i, status) {
+          failures[i] = Math.min(10, failures[i] + 1);
+          cooldown[i] = Date.now() + ((status === 403 || status === 429) ? 45000 : 12000);
+        }
+
+        function markGood(i) {
+          failures[i] = Math.max(0, failures[i] - 1);
+          cooldown[i] = 0;
+        }
+
+        function toRelPath(url) {
+          if (typeof url !== "string" || !url) return null;
+          if (/^(?:blob:|data:|javascript:|mailto:|about:)/i.test(url)) return null;
+          for (var i = 0; i < MIRRORS.length; i++) {
+            if (url.indexOf(MIRRORS[i].base) === 0) {
+              return url.slice(MIRRORS[i].base.length);
+            }
+          }
+          if (/^https?:\/\//i.test(url)) return null;
+          return url.replace(/^\.\//, "").replace(/^\/+/, "");
+        }
+
+        var nativeFetch = window.fetch.bind(window);
+
+        function fetchWithTimeout(url, init, timeoutMs) {
+          if (typeof AbortController === "undefined") return nativeFetch(url, init);
+          var ctrl = new AbortController();
+          var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs);
+          return nativeFetch(url, Object.assign({}, init || {}, { signal: ctrl.signal }))
+            .finally(function () { clearTimeout(timer); });
+        }
+
+        window.fetch = async function (input, init) {
+          var raw = typeof input === "string" ? input : (input && input.url ? input.url : "");
+          var rel = toRelPath(raw);
+          if (!rel) return nativeFetch(input, init);
+
+          var order = orderedMirrors();
+          var lastErr = null;
+          for (var k = 0; k < order.length; k++) {
+            var idx = order[k];
+            var mirror = MIRRORS[idx];
+            try {
+              var res = await fetchWithTimeout(mirror.base + rel, init, 20000);
+              if (!res || !res.ok) {
+                var code = res ? res.status : 0;
+                if (code === 403 || code === 429 || code >= 500 || code === 0) markBad(idx, code);
+                lastErr = new Error("HTTP " + code + " for " + rel + " (" + mirror.name + ")");
+                continue;
+              }
+              markGood(idx);
+              return res;
+            } catch (err) {
+              markBad(idx, 0);
+              lastErr = err;
+            }
+          }
+          throw lastErr || new Error("Failed to fetch " + rel);
+        };
+
+        var OrigXHR = window.XMLHttpRequest;
+        if (OrigXHR && OrigXHR.prototype) {
+          var origOpen = OrigXHR.prototype.open;
+          var origSend = OrigXHR.prototype.send;
+
+          OrigXHR.prototype.open = function (method, url) {
+            var order = orderedMirrors();
+            this.__aodMethod = method;
+            this.__aodArgs = Array.prototype.slice.call(arguments, 2);
+            this.__aodRel = typeof url === "string" ? toRelPath(url) : null;
+            this.__aodOrder = order;
+            this.__aodOrderPos = 0;
+            this.__aodRetrying = false;
+            if (this.__aodRel) {
+              arguments[1] = MIRRORS[order[0]].base + this.__aodRel;
+            }
+            return origOpen.apply(this, arguments);
+          };
+
+          OrigXHR.prototype.send = function (body) {
+            var xhr = this;
+            xhr.__aodBody = body;
+            if (xhr.__aodRel && !xhr.__aodHooked) {
+              xhr.__aodHooked = true;
+              xhr.addEventListener("loadend", function () {
+                if (xhr.readyState !== 4) return;
+                var failed = xhr.status === 0 || xhr.status === 403 || xhr.status === 404 || xhr.status >= 500;
+                if (!failed) {
+                  markGood(xhr.__aodOrder[xhr.__aodOrderPos] || 0);
+                  return;
+                }
+                markBad(xhr.__aodOrder[xhr.__aodOrderPos] || 0, xhr.status);
+                if (!xhr.__aodRetrying && xhr.__aodOrderPos + 1 < xhr.__aodOrder.length) {
+                  xhr.__aodRetrying = true;
+                  xhr.__aodOrderPos++;
+                  var nextUrl = MIRRORS[xhr.__aodOrder[xhr.__aodOrderPos]].base + xhr.__aodRel;
+                  var rt = xhr.responseType;
+                  origOpen.apply(xhr, [xhr.__aodMethod, nextUrl].concat(xhr.__aodArgs || []));
+                  if (rt) {
+                    try { xhr.responseType = rt; } catch (e) {}
+                  }
+                  xhr.__aodRetrying = false;
+                  origSend.call(xhr, xhr.__aodBody);
+                }
+              });
+            }
+            return origSend.call(this, body);
+          };
+        }
+
+        // Load rt.js from mirrors in order: jsDelivr -> rawcdn.githack.com -> raw.githubusercontent.com
+        function loadRuntime(pos) {
+          var order = orderedMirrors();
+          if (pos >= order.length) {
+            var msg = document.getElementById("msg");
+            if (msg) msg.textContent = "Failed to load rt.js across all mirrors.";
+            return;
+          }
+          var idx = order[pos];
+          var s = document.createElement("script");
+          s.src = MIRRORS[idx].base + "rt.js?7bce8a11eda7";
+          s.onload = function () { markGood(idx); };
+          s.onerror = function () { markBad(idx, 0); loadRuntime(pos + 1); };
+          document.body.appendChild(s);
+        }
+
+        loadRuntime(0);
+      })();
+    </script>
+  </body>
+</html>
