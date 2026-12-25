@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Army of Darkness Defense</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#000;color:#ddd;font:15px system-ui,sans-serif;overflow:hidden;touch-action:none}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+canvas{display:block;outline:none;touch-action:none}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:#000;text-align:center;padding:20px}
+#bar{width:min(320px,70vw);height:6px;background:#333;border-radius:3px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:#c22}
+#dlg{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center}
+#dlg>div{background:#222;border-radius:10px;padding:20px;max-width:min(420px,86vw)}#dlg h3{margin:0 0 8px}#dlg button{margin:12px 8px 0 0;padding:9px 16px;font:inherit}
+#dlg input{width:100%;box-sizing:border-box;padding:8px;font:inherit}
+@font-face{font-family:AodSerif;src:url(font.ttf);font-weight:700;font-display:block}
+#wrap{overflow:hidden}
+#credit{position:absolute;display:none;text-align:left;white-space:nowrap;line-height:1.2;font-family:AodSerif,serif;font-weight:700;color:#fff;text-shadow:0 0 .12em #000,0 0 .12em #000,.06em .08em .1em #000;pointer-events:none;user-select:none}
+#credit a{color:inherit;pointer-events:auto;text-decoration:underline;text-decoration-thickness:.07em;text-underline-offset:.14em}#credit a:hover,#credit a:focus-visible{color:#f03020;outline:none}
+</style></head><body><div id="wrap"><canvas id="canvas" width="1280" height="720" tabindex="0"></canvas><div id="credit">Port by Larpman<br><a href="https://wasm.rip/" target="_blank" rel="noopener">wasm.rip</a></div></div>
+<div id="load"><div id="msg">Loading…</div><div id="bar"><i></i></div></div><div id="dlg"><div></div></div>
+<script>window.AOD_ST = {"assets.pack": [3, 39678348, "1214b4a07b11"], "image.bin": [1, 9330688, "533ccc10bcd6"], "game.wasm": [2, 33626668, "6b70eb16f1c3"]};</script>
+<script src="rt.js?7bce8a11eda7"></script></body></html>
